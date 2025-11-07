@@ -1,0 +1,197 @@
+version: '3.9'
+
+x-extra-hosts-proxy: &extra-hosts-proxy
+    extra_hosts:
+        - proxy.loc:$PROXY_IP
+
+x-php-cli: &php-cli
+    build:
+        context: ./php-cli
+        dockerfile: Dockerfile
+        target: ${PHP_CLI_BUILD_TARGET:-${BUILD_TARGET?Build mode php-cli}}
+        <<: *extra-hosts-proxy
+        args:
+            PHP_CLI_VERSION: $PHP_CLI_VERSION
+            user: ${USER:-php-cli}
+            UID: ${UID:-1000}
+            GID: ${GID:-1000}
+    # restart: unless-stopped
+    <<: *extra-hosts-proxy
+    working_dir: /var/project
+    volumes:
+        - ../:/var/project
+
+services:
+    # Nginx Service
+    nginx:
+        build:
+            context: ./nginx
+            dockerfile: Dockerfile
+        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-nginx
+        restart: unless-stopped
+        tty: true
+        volumes:
+            - ../:/var/project
+        ports:
+            - ${NGINX_PORT?Not nginx port}:80
+        networks:
+            - smart-shop-crm
+
+    # PHP Service
+    php-fpm:
+        build:
+            context: php-fpm
+            dockerfile: Dockerfile
+            args:
+                PHP_FPM_VERSION: $PHP_FPM_VERSION
+                user: ${USER:-laravel}
+                UID: ${UID:-1000}
+                GID: ${GID:-1000}
+            target: ${PHP_FPM_BUILD_TARGET:-${BUILD_TARGET?Build mode php-fpm}}
+            <<: *extra-hosts-proxy
+        extra_hosts:
+            - proxy.loc:$PROXY_IP
+        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-php-fpm
+        restart: unless-stopped
+        tty: true
+        volumes:
+            - ../:/var/project
+        depends_on:
+            - mysql
+            # - minio
+        networks:
+            - smart-shop-crm
+
+    # PHP CLI Service
+    php-cli:
+        <<: *php-cli
+        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-php-cli
+        restart: no
+        networks:
+            - smart-shop-crm
+
+    # Database Service
+    mysql:
+        image: mysql:${MYSQL_VERSION}
+        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-mysql
+        ports:
+            - ${MYSQL_SERVICE_PORT?Not mysql port}:3306
+        env_file:
+            - ./mysql/modes/.env
+        volumes:
+            # - ./mysql/data:/var/lib/mysql
+            - mysql-data:/var/lib/mysql
+        networks:
+            - smart-shop-crm
+
+    # Node Service
+    node:
+        build:
+            context: ./../
+            dockerfile: docker/node/Dockerfile
+            target: ${NODE_BUILD_TARGET:-${BUILD_TARGET?Build mode node}}
+            args:
+                NODE_VERSION: $NODE_VERSION
+                user: ${USER:-php-cli}
+                UID: ${UID:-1000}
+                GID: ${GID:-1000}
+            <<: *extra-hosts-proxy
+        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-node
+        command: ['yarn', 'dev', '--host']
+        <<: *extra-hosts-proxy
+        ports:
+            - ${NODE_SERVICE_PORT?Not node port}:5173
+        env_file:
+            - ./node/modes/.env
+        volumes:
+            - ../:/var/project
+        networks:
+            - smart-shop-crm
+
+    # Swager Service
+    swagger-ui:
+        image: swaggerapi/swagger-ui
+        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-swagger-ui
+        ports:
+            - 8081:8080
+        volumes:
+            - ../docs:/usr/share/nginx/html/doc
+            - ./swagger/configs/swagger-config.yaml:/usr/share/nginx/html/swagger-config.yaml
+        environment:
+            URLS_PRIMARY_NAME: "CheckServer"
+            URLS: "[
+                { url: 'doc/doc.yaml', name: 'API Doc'},
+            ]"
+            DOC_EXPANSION: none
+        networks:
+            - smart-shop-crm
+
+#    prometheus:
+#        image: prom/prometheus:latest
+#        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-prometheus
+#        restart: unless-stopped
+#        volumes:
+#            - ./prometheus/configs/prometheus.yml:/etc/prometheus/prometheus.yml
+#            - ./prometheus/data:/prometheus
+#        command:
+#            - --config.file=/etc/prometheus/prometheus.yml
+#            - --storage.tsdb.path=/prometheus
+#            - --web.console.libraries=/etc/prometheus/console_libraries
+#            - --web.console.templates=/etc/prometheus/consoles
+#            - --web.enable-lifecycle
+#        ports:
+#            - 9090:9090
+#        networks:
+#            smart-shop-crm:
+#                aliases:
+#                    - prometheus.loc
+#
+#    grafana:
+#        image: grafana/grafana-oss:latest
+#        extra_hosts:
+#            - "proxy.loc:host-gateway"
+##            - "prometheus.loc:prometheus"
+#        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-grafana
+#        environment:
+#            - GF_SECURITY_ADMIN_USER=admin
+#            - GF_SECURITY_ADMIN_PASSWORD=admin
+#        volumes:
+#            - ./grafana/data:/var/lib/grafana
+#        ports:
+#            - 3000:3000
+#        depends_on:
+#            - prometheus
+#            - loki
+#        networks:
+#            - smart-shop-crm
+#
+#    promtail:
+#        image: grafana/promtail:latest
+#        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-promtail
+#        volumes:
+#            - ./promtail/configs/promtail-config.yml:/etc/promtail/config.yml
+#            - ../storage/logs:/var/project/storage/logs  # путь к логам Laravel
+#        command: -config.file=/etc/promtail/config.yml
+#        restart: unless-stopped
+#        networks:
+#            smart-shop-crm:
+#                aliases:
+#                    - promtail.loc
+#
+#    loki:
+#        image: grafana/loki:latest
+#        container_name: ${COMPOSE_PROJECT_NAME?Not project name}-loki
+#        ports:
+#            - 3100:3100 # ${LOKI_PORT}
+#        command: -config.file=/etc/loki/local-config.yaml
+#        networks:
+#            smart-shop-crm:
+#                aliases:
+#                    - loki.loc
+
+volumes:
+    mysql-data:
+
+networks:
+    smart-shop-crm:
+        driver: bridge
