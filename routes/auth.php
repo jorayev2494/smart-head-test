@@ -59,4 +59,3 @@ Route::prefix('auth')->name('auth.')->group(static function (): void {
             ->name('logout');
     });
 });
-

@@ -16,7 +16,7 @@ abstract readonly class BaseRepository
         $this->initialize();
     }
 
-    public abstract function getModelName(): string;
+    abstract public function getModelName(): string;
 
     private function initialize(): void
     {

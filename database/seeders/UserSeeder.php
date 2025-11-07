@@ -3,33 +3,44 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class UserSeeder extends Seeder
 {
-    private array $userData = [
+    private const USER_DATA = [
         [
-            'name' => 'Admin',
-            'email' => 'admin@gmail.com',
-            'password' => 'Test12345_',
+            'attributes' => [
+                'name' => 'Admin',
+                'email' => 'admin@gmail.com',
+            ],
+            'roles' => [
+                RoleAndPermissionSeeder::ADMIN,
+            ],
         ],
         [
-            'name' => 'Manager',
-            'email' => 'manager@gmail.com',
-            'password' => 'Test12345_',
+            'attributes' => [
+                'name' => 'Manager',
+                'email' => 'manager@gmail.com',
+            ],
+            'roles' => [
+                RoleAndPermissionSeeder::MANAGER,
+            ],
         ],
         [
-            'name' => 'Manager 2',
-            'email' => 'manager2@gmail.com',
-            'password' => 'Test12345_',
+            'attributes' => [
+                'name' => 'Manager 2',
+                'email' => 'manager2@gmail.com',
+            ],
+            'roles' => [
+                RoleAndPermissionSeeder::MANAGER,
+            ],
         ],
     ];
 
     public function run(): void
     {
-        foreach ($this->userData as $user) {
-            User::factory()->create($user);
+        foreach (self::USER_DATA as ['attributes' => $attributes, 'roles' => $roles]) {
+            User::factory()->create($attributes)->assignRole($roles);
         }
     }
 }
